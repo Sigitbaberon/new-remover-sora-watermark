@@ -1,24 +1,12 @@
 export default {
   async fetch(request) {
 
-    const url = new URL(request.url);
-
-    // ===============================
-    // ROUTE: UI PAGE
-    // ===============================
     if (request.method === "GET") {
-
-      return new Response(htmlPage, {
-        headers: {
-          "content-type": "text/html;charset=UTF-8"
-        }
+      return new Response(html, {
+        headers: { "content-type": "text/html" }
       });
-
     }
 
-    // ===============================
-    // ROUTE: API PROCESS
-    // ===============================
     if (request.method === "POST") {
 
       try {
@@ -26,54 +14,41 @@ export default {
         const { link } = await request.json();
 
         if (!link) {
-          return json({ error: "Link tidak valid" }, 400);
+          return json({ error: "Link kosong" }, 400);
         }
 
-        // Ambil session dinamis
-        const sessionResp = await fetch("https://vidraai.com/", {
-          headers: {
-            "User-Agent": "Mozilla/5.0"
-          }
-        });
-
-        let vidraID =
-          sessionResp.headers.get("X-Vidra-ID") ||
-          extractCookie(sessionResp.headers.get("set-cookie"));
-
-        if (!vidraID) {
-          return json({ error: "Gagal ambil session" }, 500);
-        }
-
-        // Request remove watermark
-        const apiResp = await fetch(
-          "https://vidraai.com/webapi/api/remove-watermark",
+        // Request ke vid7 API
+        const resp = await fetch(
+          "https://vid7.link/api/sora-download",
           {
             method: "POST",
             headers: {
-              "Content-Type": "application/json",
-              "X-Vidra-CSRF": "vidra",
-              "X-Vidra-ID": vidraID,
-              "User-Agent": "Mozilla/5.0"
+              "Content-Type": "application/json"
             },
-            body: JSON.stringify({ link })
+            body: JSON.stringify({
+              shareLink: link
+            })
           }
         );
 
-        const data = await apiResp.json();
+        const data = await resp.json();
 
-        if (!data.url) {
-          return json({ error: "Gagal memproses video" }, 500);
+        if (!data.success) {
+          return json({ error: "Gagal download video" }, 500);
         }
+
+        const videoURL =
+          data.data.downloads[0].url;
 
         return json({
           success: true,
-          url: data.url
+          url: videoURL
         });
 
-      } catch (err) {
+      } catch (e) {
 
         return json({
-          error: err.message
+          error: e.message
         }, 500);
 
       }
@@ -85,23 +60,25 @@ export default {
   }
 };
 
-// ===============================
-// HTML PAGE
-// ===============================
 
-const htmlPage = `
+
+// ======================
+// HTML UI
+// ======================
+
+const html = `
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Vidra Remover</title>
+<title>Sora Downloader</title>
 
 <style>
 
 body{
 background:#0f172a;
-font-family:sans-serif;
 color:white;
+font-family:sans-serif;
 display:flex;
 justify-content:center;
 align-items:center;
@@ -114,38 +91,31 @@ width:600px;
 background:#1e293b;
 padding:20px;
 border-radius:15px;
-box-shadow:0 0 20px rgba(0,0,0,0.5);
 }
 
 textarea{
 width:100%;
 height:120px;
-border-radius:10px;
-border:none;
 padding:10px;
 font-size:16px;
+border-radius:10px;
+border:none;
 }
 
 button{
 width:100%;
 padding:15px;
 margin-top:10px;
-border:none;
-border-radius:10px;
+font-size:18px;
 background:#2563eb;
 color:white;
-font-size:18px;
+border:none;
+border-radius:10px;
 cursor:pointer;
 }
 
 button:hover{
 background:#1d4ed8;
-}
-
-#loading{
-display:none;
-margin-top:10px;
-text-align:center;
 }
 
 video{
@@ -160,6 +130,11 @@ display:none;
 background:#16a34a;
 }
 
+#loading{
+display:none;
+margin-top:10px;
+}
+
 #error{
 color:red;
 margin-top:10px;
@@ -172,19 +147,26 @@ margin-top:10px;
 
 <div class="box">
 
-<h2>Remove Watermark Video</h2>
+<h2>Sora Video Downloader</h2>
 
-<textarea id="link" placeholder="Paste link video di sini"></textarea>
+<textarea id="link"
+placeholder="Paste link sora.chatgpt.com"></textarea>
 
-<button onclick="processVideo()">Proses Video</button>
+<button onclick="processVideo()">
+Proses Video
+</button>
 
-<div id="loading">Memproses...</div>
+<div id="loading">
+Memproses...
+</div>
 
 <div id="error"></div>
 
 <video id="player" controls></video>
 
-<button id="download">Simpan Video</button>
+<button id="download">
+Simpan Video
+</button>
 
 </div>
 
@@ -192,12 +174,20 @@ margin-top:10px;
 
 async function processVideo(){
 
-const link = document.getElementById("link").value;
+const link =
+document.getElementById("link").value;
 
-const loading = document.getElementById("loading");
-const error = document.getElementById("error");
-const player = document.getElementById("player");
-const download = document.getElementById("download");
+const loading =
+document.getElementById("loading");
+
+const error =
+document.getElementById("error");
+
+const player =
+document.getElementById("player");
+
+const download =
+document.getElementById("download");
 
 error.innerText="";
 loading.style.display="block";
@@ -207,11 +197,17 @@ download.style.display="none";
 try{
 
 const resp = await fetch("/",{
+
 method:"POST",
+
 headers:{
 "Content-Type":"application/json"
 },
-body:JSON.stringify({link})
+
+body:JSON.stringify({
+link:link
+})
+
 });
 
 const json = await resp.json();
@@ -224,9 +220,13 @@ player.src = json.url;
 player.style.display="block";
 
 download.style.display="block";
-download.onclick=()=>window.open(json.url);
 
-}catch(e){
+download.onclick=()=>{
+window.open(json.url);
+};
+
+}
+catch(e){
 
 error.innerText=e.message;
 
@@ -242,27 +242,23 @@ loading.style.display="none";
 </html>
 `;
 
-// ===============================
-// HELPERS
-// ===============================
 
-function extractCookie(cookie) {
 
-  if (!cookie) return null;
+// ======================
+// JSON helper
+// ======================
 
-  const match = cookie.match(/X-Vidra-ID=([^;]+)/);
+function json(data, status=200){
 
-  return match ? match[1] : null;
+return new Response(
+JSON.stringify(data),
+{
+status,
+headers:{
+"content-type":"application/json",
+"Access-Control-Allow-Origin":"*"
 }
-
-function json(data, status = 200) {
-
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*"
-    }
-  });
+}
+);
 
 }
